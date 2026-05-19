@@ -27,6 +27,7 @@ else
                 <tr>
                     <th scope="col">Name</th>
                     <th scope="col">Description</th>
+                    <th scope="col" class="text-end">Stock</th>
                     <th scope="col" class="text-end">Actions</th>
                 </tr>
                 </thead>
@@ -36,6 +37,7 @@ else
                     <tr>
                         <td class="fw-semibold">@product.Name</td>
                         <td class="text-muted">@product.Description</td>
+                        <td class="text-end fw-semibold">@product.Batches.Sum(batch => batch.Quantity)</td>
                         <td class="text-end">
                             <a asp-action="Edit" asp-route-id="@product.Id" class="btn btn-sm btn-outline-primary">
                                 Edit

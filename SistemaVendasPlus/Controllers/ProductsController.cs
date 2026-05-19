@@ -17,6 +17,7 @@ namespace SistemaVendasPlus.Controllers
         public IActionResult Index()
         {
             var products = context.Products
+                .Include(product => product.Batches)
                 .OrderBy(product => product.Name)
                 .ToList();
 
