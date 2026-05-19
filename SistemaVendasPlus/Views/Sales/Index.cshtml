@@ -1,0 +1,95 @@
+@model SalesIndexViewModel
+
+@{
+    ViewData["Title"] = "Sales";
+    var totalValue = Model.Sales.Sum(sale => sale.TotalPurchaseValue);
+    var totalQuantity = Model.Sales.Sum(sale => sale.Quantity);
+}
+
+<div class="page-actions">
+    <div>
+        <h2 class="section-title">Sales History</h2>
+        <div class="text-muted">Review finished sales and filter by sale date.</div>
+    </div>
+    <a asp-action="PointOfSale" class="btn btn-primary">New Sale</a>
+</div>
+
+<form asp-action="Index" method="get" class="content-panel mb-3">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+            <label asp-for="StartDate" class="form-label">Start Date</label>
+            <input asp-for="StartDate" type="date" class="form-control" />
+        </div>
+        <div class="col-md-4">
+            <label asp-for="EndDate" class="form-label">End Date</label>
+            <input asp-for="EndDate" type="date" class="form-control" />
+        </div>
+        <div class="col-md-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Filter</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">Clear</a>
+        </div>
+    </div>
+</form>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="metric-card">
+            <div class="text-muted small">Sales</div>
+            <div class="fs-4 fw-semibold">@Model.Sales.Count</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="metric-card">
+            <div class="text-muted small">Items Sold</div>
+            <div class="fs-4 fw-semibold">@totalQuantity</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="metric-card">
+            <div class="text-muted small">Total Value</div>
+            <div class="fs-4 fw-semibold">@totalValue.ToString("C")</div>
+        </div>
+    </div>
+</div>
+
+@if (!Model.Sales.Any())
+{
+    <div class="empty-state" role="status">
+        No sales found.
+    </div>
+}
+else
+{
+    <div class="content-panel">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                <tr>
+                    <th scope="col">Sale</th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Products</th>
+                    <th scope="col" class="text-end">Quantity</th>
+                    <th scope="col" class="text-end">Total</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var sale in Model.Sales)
+                {
+                    <tr>
+                        <td class="fw-semibold">#@sale.Id</td>
+                        <td>@sale.SaleDate.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>
+                            @foreach (var item in sale.SoldProducts)
+                            {
+                                <div>@item.Product.Name <span class="text-muted">x @item.Quantity</span></div>
+                            }
+                        </td>
+                        <td class="text-end">@sale.Quantity</td>
+                        <td class="text-end fw-semibold">@sale.TotalPurchaseValue.ToString("C")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

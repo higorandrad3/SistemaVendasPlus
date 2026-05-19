@@ -1,0 +1,81 @@
+@model Product
+
+@{
+    ViewData["Title"] = "Edit Product";
+}
+
+<div class="page-actions">
+    <div>
+        <h2 class="section-title">Edit Product</h2>
+        <div class="text-muted">Update product details and manage available batches.</div>
+    </div>
+    <a asp-action="CreateBatch" asp-route-productId="@Model.Id" class="btn btn-primary">Create Batch</a>
+</div>
+
+<form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="content-panel mb-4">
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+    <input asp-for="Id" type="hidden" />
+
+    <div class="mb-3">
+        <label asp-for="Name" class="form-label"></label>
+        <input asp-for="Name" class="form-control" maxlength="100" />
+        <span asp-validation-for="Name" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Description" class="form-label"></label>
+        <textarea asp-for="Description" class="form-control" maxlength="500" rows="4"></textarea>
+        <span asp-validation-for="Description" class="text-danger"></span>
+    </div>
+
+    <div class="d-flex gap-2 justify-content-end">
+        <button type="submit" class="btn btn-primary">Save</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+    </div>
+</form>
+
+<div class="page-actions">
+    <div>
+        <h2 class="section-title">Batches</h2>
+        <div class="text-muted">Stock lots attached to this product.</div>
+    </div>
+</div>
+
+@if (!Model.Batches.Any())
+{
+    <div class="empty-state" role="status">
+        No batches registered for this product.
+    </div>
+}
+else
+{
+    <div class="content-panel">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Manufacture Date</th>
+                    <th scope="col">Expiration Date</th>
+                    <th scope="col" class="text-end">Quantity</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var batch in Model.Batches.OrderBy(batch => batch.ExpirationDate))
+                {
+                    <tr>
+                        <td class="fw-semibold">@batch.Name</td>
+                        <td>@(batch.ManufactureDate?.ToString("yyyy-MM-dd") ?? "-")</td>
+                        <td>@batch.ExpirationDate.ToString("yyyy-MM-dd")</td>
+                        <td class="text-end fw-semibold">@batch.Quantity</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

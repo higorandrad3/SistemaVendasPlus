@@ -1,0 +1,385 @@
+@{
+    ViewData["Title"] = "Point of Sale";
+}
+
+<div class="page-actions">
+    <div>
+        <h2 class="section-title">Checkout</h2>
+        <div class="text-muted">Search products, select batches and finish the sale in one request.</div>
+    </div>
+    <div class="pos-total">Total <span id="saleTotal">$0.00</span></div>
+</div>
+
+<div id="saleMessage" class="alert d-none" role="alert"></div>
+
+<div class="row g-4">
+    <div class="col-xl-5">
+        <section class="pos-panel">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h2 class="section-title">Product Entry</h2>
+                <span id="batchTotal" class="text-muted small">Selected: 0</span>
+            </div>
+
+            <div class="mb-3 position-relative">
+                <label for="productSearch" class="form-label">Product</label>
+                <input id="productSearch" class="form-control form-control-lg" autocomplete="off" placeholder="Search by name" />
+                <input id="selectedProductId" type="hidden" />
+                <div id="productSuggestions" class="list-group position-absolute w-100 shadow-sm d-none suggestion-menu"></div>
+                <div id="productFeedback" class="invalid-feedback d-block"></div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="productQuantity" class="form-label">Quantity</label>
+                    <input id="productQuantity" type="number" min="1" step="1" class="form-control form-control-lg" />
+                    <div id="quantityFeedback" class="invalid-feedback d-block"></div>
+                </div>
+                <div class="col-md-6">
+                    <label for="unitPrice" class="form-label">Unit Price</label>
+                    <input id="unitPrice" type="number" min="0.01" step="0.01" class="form-control form-control-lg" />
+                    <div id="priceFeedback" class="invalid-feedback d-block"></div>
+                </div>
+            </div>
+
+            <div class="mt-4">
+                <label class="form-label">Batches</label>
+                <div id="batchList" class="vstack gap-2"></div>
+                <div id="batchFeedback" class="invalid-feedback d-block"></div>
+            </div>
+
+            <button id="addToCart" type="button" class="btn btn-primary btn-lg mt-4 w-100">Add to Cart</button>
+        </section>
+    </div>
+
+    <div class="col-xl-7">
+        <section class="pos-panel">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h2 class="section-title">Current Cart</h2>
+                <button id="finishSale" type="button" class="btn btn-success">Finish Sale</button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th class="text-end">Quantity</th>
+                            <th class="text-end">Unit Price</th>
+                            <th class="text-end">Total</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cartRows">
+                        <tr id="emptyCartRow">
+                            <td colspan="5" class="text-muted">No products added.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const productSearch = document.getElementById('productSearch');
+        const selectedProductId = document.getElementById('selectedProductId');
+        const productSuggestions = document.getElementById('productSuggestions');
+        const productQuantity = document.getElementById('productQuantity');
+        const unitPrice = document.getElementById('unitPrice');
+        const batchList = document.getElementById('batchList');
+        const batchTotal = document.getElementById('batchTotal');
+        const cartRows = document.getElementById('cartRows');
+        const saleTotal = document.getElementById('saleTotal');
+        const saleMessage = document.getElementById('saleMessage');
+
+        const feedback = {
+            product: document.getElementById('productFeedback'),
+            quantity: document.getElementById('quantityFeedback'),
+            price: document.getElementById('priceFeedback'),
+            batch: document.getElementById('batchFeedback')
+        };
+
+        let selectedProduct = null;
+        let availableBatches = [];
+        let cart = [];
+        let searchTimer = null;
+
+        const currency = new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: 'USD'
+        });
+
+        productSearch.addEventListener('input', () => {
+            selectedProduct = null;
+            selectedProductId.value = '';
+            availableBatches = [];
+            renderBatches();
+
+            clearTimeout(searchTimer);
+            const term = productSearch.value.trim();
+
+            if (term.length < 2) {
+                productSuggestions.classList.add('d-none');
+                productSuggestions.innerHTML = '';
+                return;
+            }
+
+            searchTimer = setTimeout(() => searchProducts(term), 250);
+        });
+
+        productQuantity.addEventListener('input', updateBatchTotal);
+        batchList.addEventListener('input', updateBatchTotal);
+        document.getElementById('addToCart').addEventListener('click', addToCart);
+        document.getElementById('finishSale').addEventListener('click', finishSale);
+
+        async function searchProducts(term) {
+            const response = await fetch(`/api/sales/products?term=${encodeURIComponent(term)}`);
+            const products = await response.json();
+
+            productSuggestions.innerHTML = '';
+
+            if (products.length === 0) {
+                productSuggestions.classList.add('d-none');
+                return;
+            }
+
+            products.forEach(product => {
+                const option = document.createElement('button');
+                option.type = 'button';
+                option.className = 'list-group-item list-group-item-action';
+                option.textContent = product.name;
+                option.addEventListener('click', () => selectProduct(product));
+                productSuggestions.appendChild(option);
+            });
+
+            productSuggestions.classList.remove('d-none');
+        }
+
+        async function selectProduct(product) {
+            selectedProduct = product;
+            selectedProductId.value = product.id;
+            productSearch.value = product.name;
+            productSuggestions.classList.add('d-none');
+            feedback.product.textContent = '';
+
+            const response = await fetch(`/api/sales/products/${product.id}/batches`);
+            availableBatches = await response.json();
+            renderBatches();
+        }
+
+        function renderBatches() {
+            batchList.innerHTML = '';
+
+            if (!selectedProduct) {
+                batchList.innerHTML = '<div class="empty-state py-3">Select a product to view batches.</div>';
+                updateBatchTotal();
+                return;
+            }
+
+            if (availableBatches.length === 0) {
+                batchList.innerHTML = '<div class="empty-state py-3">No available batches for this product.</div>';
+                updateBatchTotal();
+                return;
+            }
+
+            availableBatches.forEach(batch => {
+                const row = document.createElement('div');
+                row.className = 'batch-row';
+                row.innerHTML = `
+                    <div class="d-flex justify-content-between gap-3">
+                        <div>
+                            <div class="fw-semibold">${batch.name}</div>
+                            <div class="text-muted small">Available: ${batch.quantity} | Expires: ${formatDate(batch.expirationDate)}</div>
+                        </div>
+                        <div style="width: 120px;">
+                            <input type="number" min="0" max="${batch.quantity}" step="1" class="form-control form-control-sm batch-quantity" data-batch-name="${batch.name}" data-max="${batch.quantity}" value="0" />
+                        </div>
+                    </div>`;
+
+                batchList.appendChild(row);
+            });
+
+            updateBatchTotal();
+        }
+
+        function addToCart() {
+            clearFeedback();
+            const validation = validateProductForm();
+
+            if (!validation.isValid) {
+                return;
+            }
+
+            cart.push({
+                productId: selectedProduct.id,
+                productName: selectedProduct.name,
+                quantity: validation.quantity,
+                unitPrice: validation.unitPrice,
+                batches: validation.batches
+            });
+
+            resetProductForm();
+            renderCart();
+        }
+
+        function validateProductForm() {
+            const quantity = Number.parseInt(productQuantity.value, 10);
+            const price = Number.parseFloat(unitPrice.value);
+            const batches = getSelectedBatches();
+            let isValid = true;
+
+            if (!selectedProduct) {
+                feedback.product.textContent = 'Select a product from the list.';
+                isValid = false;
+            }
+
+            if (!Number.isInteger(quantity) || quantity <= 0) {
+                feedback.quantity.textContent = 'Quantity must be greater than zero.';
+                isValid = false;
+            }
+
+            if (!Number.isFinite(price) || price <= 0) {
+                feedback.price.textContent = 'Unit price must be greater than zero.';
+                isValid = false;
+            }
+
+            if (batches.length === 0) {
+                feedback.batch.textContent = 'Select at least one batch quantity.';
+                isValid = false;
+            }
+
+            const selectedBatchQuantity = batches.reduce((sum, batch) => sum + batch.quantity, 0);
+
+            if (Number.isInteger(quantity) && quantity > 0 && selectedBatchQuantity !== quantity) {
+                feedback.batch.textContent = 'The sum of batch quantities must match the product quantity.';
+                isValid = false;
+            }
+
+            return {
+                isValid,
+                quantity,
+                unitPrice: price,
+                batches
+            };
+        }
+
+        function getSelectedBatches() {
+            return Array.from(document.querySelectorAll('.batch-quantity'))
+                .map(input => ({
+                    batchName: input.dataset.batchName,
+                    quantity: Number.parseInt(input.value, 10) || 0,
+                    max: Number.parseInt(input.dataset.max, 10)
+                }))
+                .filter(batch => batch.quantity > 0)
+                .map(batch => ({
+                    batchName: batch.batchName,
+                    quantity: Math.min(batch.quantity, batch.max)
+                }));
+        }
+
+        function renderCart() {
+            cartRows.innerHTML = '';
+
+            if (cart.length === 0) {
+                cartRows.innerHTML = '<tr><td colspan="5" class="text-muted">No products added.</td></tr>';
+                saleTotal.textContent = currency.format(0);
+                return;
+            }
+
+            cart.forEach((item, index) => {
+                const total = item.quantity * item.unitPrice;
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>
+                        <div class="fw-semibold">${item.productName}</div>
+                        <div class="text-muted small">${item.batches.map(batch => `${batch.batchName}: ${batch.quantity}`).join(', ')}</div>
+                    </td>
+                    <td class="text-end">${item.quantity}</td>
+                    <td class="text-end">${currency.format(item.unitPrice)}</td>
+                    <td class="text-end fw-semibold">${currency.format(total)}</td>
+                    <td class="text-end">
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-index="${index}">Remove</button>
+                    </td>`;
+
+                row.querySelector('button').addEventListener('click', () => {
+                    cart.splice(index, 1);
+                    renderCart();
+                });
+
+                cartRows.appendChild(row);
+            });
+
+            const total = cart.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+            saleTotal.textContent = currency.format(total);
+        }
+
+        async function finishSale() {
+            showMessage('', '');
+
+            if (cart.length === 0) {
+                showMessage('Add at least one product before finishing the sale.', 'danger');
+                return;
+            }
+
+            const response = await fetch('/api/sales', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    items: cart.map(item => ({
+                        productId: item.productId,
+                        quantity: item.quantity,
+                        unitPrice: item.unitPrice,
+                        batches: item.batches
+                    }))
+                })
+            });
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                showMessage(result.message || 'Unable to finish the sale.', 'danger');
+                return;
+            }
+
+            cart = [];
+            renderCart();
+            showMessage(`Sale #${result.id} finished successfully.`, 'success');
+        }
+
+        function resetProductForm() {
+            selectedProduct = null;
+            availableBatches = [];
+            productSearch.value = '';
+            selectedProductId.value = '';
+            productQuantity.value = '';
+            unitPrice.value = '';
+            renderBatches();
+            clearFeedback();
+        }
+
+        function updateBatchTotal() {
+            const selected = getSelectedBatches().reduce((sum, batch) => sum + batch.quantity, 0);
+            const quantity = Number.parseInt(productQuantity.value, 10) || 0;
+            batchTotal.textContent = `Selected: ${selected}${quantity > 0 ? ` / ${quantity}` : ''}`;
+        }
+
+        function clearFeedback() {
+            Object.values(feedback).forEach(element => element.textContent = '');
+        }
+
+        function showMessage(message, type) {
+            saleMessage.textContent = message;
+            saleMessage.className = message ? `alert alert-${type}` : 'alert d-none';
+        }
+
+        function formatDate(value) {
+            return new Date(value).toLocaleDateString();
+        }
+
+        renderBatches();
+        renderCart();
+    </script>
+}
